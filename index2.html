@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Supermarket CRUD</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+   <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 40px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: #f1f5f9;
+    }
+
+    h2 {
+      margin-bottom: 10px;
+      font-size: 28px;
+      font-weight: 600;
+    }
+
+    h3 {
+      margin-top: 30px;
+      margin-bottom: 15px;
+      color: #cbd5e1;
+    }
+
+    input {
+      padding: 10px 12px;
+      margin: 5px 5px 5px 0;
+      border-radius: 6px;
+      border: none;
+      outline: none;
+      background-color: #334155;
+      color: white;
+      transition: 0.2s ease;
+    }
+
+    input:focus {
+      background-color: #475569;
+      box-shadow: 0 0 0 2px #3b82f6;
+    }
+
+    button {
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+      transition: 0.2s ease;
+    }
+
+    #saveBtn {
+      background-color: #3b82f6;
+      color: white;
+    }
+
+    #saveBtn:hover {
+      background-color: #2563eb;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      background-color: #1e293b;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    thead {
+      background-color: #0f172a;
+    }
+
+    th, td {
+      padding: 12px;
+      text-align: left;
+    }
+
+    th {
+      font-weight: 600;
+      color: #94a3b8;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    tbody tr {
+      border-top: 1px solid #334155;
+      transition: 0.2s ease;
+    }
+
+    tbody tr:hover {
+      background-color: #334155;
+    }
+
+    .editBtn {
+      background-color: #10b981;
+      color: white;
+      margin-right: 5px;
+    }
+
+    .editBtn:hover {
+      background-color: #059669;
+    }
+
+    .deleteBtn {
+      background-color: #ef4444;
+      color: white;
+    }
+
+    .deleteBtn:hover {
+      background-color: #dc2626;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 20px;
+      }
+
+      input {
+        width: 100%;
+        margin-bottom: 10px;
+      }
+
+      table {
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h2>Supermarket Item Manager</h2>
+
+  <h3>Add / Update Item</h3>
+  <input type="hidden" id="itemId" />
+  <input type="text" id="name" placeholder="Item Name" />
+  <input type="text" id="category" placeholder="Category" />
+  <input type="number" id="price" placeholder="Price" step="0.01" />
+  <input type="number" id="quantity" placeholder="Quantity" />
+  <button id="saveBtn">Save</button>
+
+  <h3>Items</h3>
+  <table border="1">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Category</th>
+        <th>Price</th>
+        <th>Qty</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="itemsTable"></tbody>
+  </table>
+
+<script>
+  // Prevent redeclaration if script reloads
+  if (!window.supabaseClient) {
+    const supabaseUrl = "https://kolrsmmzowfqiluirxqx.supabase.co";
+    const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtvbHJzbW16b3dmcWlsdWlyeHF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE2ODM3NTgsImV4cCI6MjA4NzI1OTc1OH0.2e0x492mDkHhmGQkZdR_VvItHko522-s4a5YP6EuwxY"; // keep your real key
+
+    window.supabaseClient = window.supabase.createClient(
+      supabaseUrl,
+      supabaseKey
+    );
+  }
+
+  const client = window.supabaseClient;
+
+  document.getElementById("saveBtn").addEventListener("click", saveItem);
+
+  async function fetchItems() {
+    const { data, error } = await client
+      .from("items")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Fetch Error:", error);
+      alert(error.message);
+      return;
+    }
+
+    const table = document.getElementById("itemsTable");
+    table.innerHTML = "";
+
+    data.forEach(item => {
+      const row = document.createElement("tr");
+
+      row.innerHTML = `
+        <td>${item.name}</td>
+        <td>${item.category || ""}</td>
+        <td>${item.price}</td>
+        <td>${item.quantity}</td>
+        <td>
+          <button data-id="${item.id}" class="editBtn">Edit</button>
+          <button data-id="${item.id}" class="deleteBtn">Delete</button>
+        </td>
+      `;
+
+      table.appendChild(row);
+    });
+
+    attachRowEvents();
+  }
+
+  function attachRowEvents() {
+    document.querySelectorAll(".editBtn").forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.dataset.id;
+        const { data, error } = await client
+          .from("items")
+          .select("*")
+          .eq("id", id)
+          .single();
+
+        if (error) return console.error(error);
+
+        document.getElementById("itemId").value = data.id;
+        document.getElementById("name").value = data.name;
+        document.getElementById("category").value = data.category;
+        document.getElementById("price").value = data.price;
+        document.getElementById("quantity").value = data.quantity;
+      };
+    });
+
+    document.querySelectorAll(".deleteBtn").forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm("Delete this item?")) return;
+
+        const id = btn.dataset.id;
+
+        const { error } = await client
+          .from("items")
+          .delete()
+          .eq("id", id);
+
+        if (error) {
+          console.error(error);
+          alert(error.message);
+          return;
+        }
+
+        fetchItems();
+      };
+    });
+  }
+
+  async function saveItem() {
+    const id = document.getElementById("itemId").value;
+    const name = document.getElementById("name").value.trim();
+    const category = document.getElementById("category").value.trim();
+    const price = parseFloat(document.getElementById("price").value);
+    const quantity = parseInt(document.getElementById("quantity").value);
+
+    if (!name || isNaN(price) || isNaN(quantity)) {
+      alert("Invalid input");
+      return;
+    }
+
+    let response;
+
+    if (id) {
+      response = await client
+        .from("items")
+        .update({ name, category, price, quantity })
+        .eq("id", id);
+    } else {
+      response = await client
+        .from("items")
+        .insert([{ name, category, price, quantity }]);
+    }
+
+    if (response.error) {
+      console.error(response.error);
+      alert(response.error.message);
+      return;
+    }
+
+    resetForm();
+    fetchItems();
+  }
+
+  function resetForm() {
+    document.getElementById("itemId").value = "";
+    document.getElementById("name").value = "";
+    document.getElementById("category").value = "";
+    document.getElementById("price").value = "";
+    document.getElementById("quantity").value = "";
+  }
+
+  fetchItems();
+</script>
+</body>
+</html>
